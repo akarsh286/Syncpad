@@ -4,6 +4,8 @@ import axios from 'axios';
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { FaPlay, FaSyncAlt, FaSave, FaCopy, FaPlus, FaMinus, FaSignInAlt, FaSun, FaMoon, FaMicrophone, FaMicrophoneSlash, FaCommentDots, FaTimes, FaPaperPlane, FaLink, FaUpload } from 'react-icons/fa';
 import './App.css';
+import { backendUrl } from './backend';
+import Checkpoints from './Checkpoints';
 import { nanoid } from 'nanoid';
 
 const CollabEditor = lazy(() => import('./CollabEditor.jsx'));
@@ -55,7 +57,7 @@ const HomePage = ({ theme, setTheme, profile, setProfile }) => {
 
   const createNewRoom = (e) => {
     e.preventDefault();
-    const id = nanoid(6);
+    const id = nanoid(16);
     window.location.href = `/editor/${id}`;
   };
   
@@ -257,7 +259,6 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
       // ignore
     }
 
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
     const s = io.connect(backendUrl);
     setSocket(s);
     setSocketStatus('connecting');
@@ -457,7 +458,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
     setIsLoading(true);
     setOutput("Running code...");
     try {
-      const API_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+      const API_URL = backendUrl;
       const response = await axios.post(`${API_URL}/api/run`, { language, code: getCurrentCode() });
       setOutput(response.data?.output ?? '');
     } catch (error) {
@@ -742,6 +743,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
           </div>
         </div>
         <div className="flex items-center space-x-3">
+          <Checkpoints key={roomId} roomId={roomId} editor={editorRef} />
           <button onClick={handleSave} className={`flex items-center font-semibold py-1.5 px-4 rounded-md shadow-md transition-all duration-200 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-gray-200 hover:bg-gray-300 text-slate-800'}`}>
             <FaSave className="mr-2" /> Save
           </button>

@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor, { loader } from '@monaco-editor/react';
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
+import 'monaco-editor/esm/vs/editor/editor.all';
+import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution';
+import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
+import { IndexeddbPersistence } from 'y-indexeddb';
+import { backendUrl } from './backend';
 import 'monaco-editor/esm/vs/basic-languages/python/python.contribution';
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { MonacoBinding } from 'y-monaco';
 import randomColor from 'randomcolor';
-import debounce from 'lodash.debounce';
+self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
+loader.config({ monaco });
 
 function escapeCssContent(value) {
   return String(value)
@@ -63,15 +70,14 @@ const CollabEditor = forwardRef(
   const styleElRef = useRef(null);
 
   const yjsServerUrl = useMemo(() => {
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
     return deriveYjsServerUrl(backendUrl);
   }, []);
 
-  const localDraftKey = useMemo(() => `syncpad:draft:${roomId}`, [roomId]);
+
 
   // Expose getting the current code to parent
   useImperativeHandle(ref, () => ({
-    getCode: () => (editorRef.current ? editorRef.current.getValue() : ''),
+    getCode: () => (editorRef.current ? editorRef.current.getValue() : null),
     setCode: (nextCode) => {
       if (editorRef.current) editorRef.current.setValue(nextCode ?? '');
     },
@@ -79,17 +85,6 @@ const CollabEditor = forwardRef(
       editorRef.current?.focus?.();
     },
   }));
-
-  const persistDraft = useCallback(
-    debounce((code) => {
-      try {
-        localStorage.setItem(localDraftKey, code);
-      } catch {
-        // ignore storage errors
-      }
-    }, 700),
-    [localDraftKey]
-  );
 
   const ensureRemoteCursorStyleEl = () => {
     if (styleElRef.current) return styleElRef.current;
@@ -122,7 +117,7 @@ const CollabEditor = forwardRef(
       if (clientId === doc.clientID) return;
       const user = state?.user || {};
       const name = escapeCssContent(user.name || 'Anonymous');
-      const color = typeof user.color === 'string' && user.color.trim() ? user.color.trim() : '#fa8100';
+      const color = /^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(user.color) ? user.color : '#fa8100';
       const selectionBg = hexToRgba(color, 0.22);
 
       css += `
@@ -141,6 +136,9 @@ const CollabEditor = forwardRef(
     // Fresh Y.Doc per mount/room
     const ydoc = new Y.Doc();
     docRef.current = ydoc;
+    if (typeof indexedDB !== 'undefined') {
+      new IndexeddbPersistence('syncpad:ydoc:' + roomId, ydoc);
+    }
 
     // Initialize Yjs + WebSocket Provider (server-hosted)
     const provider = new WebsocketProvider(yjsServerUrl, roomId, ydoc, { connect: true });
@@ -171,48 +169,9 @@ const CollabEditor = forwardRef(
     updateRemoteCursorStyles();
     provider.awareness.on('change', updateRemoteCursorStyles);
 
-    // Restore local draft only if the shared doc is empty after initial sync.
-    provider.on('sync', (isSynced) => {
-      if (!isSynced) return;
-      const current = type.toString();
-      if (current && current.length > 0) return;
-      let draft = '';
-      try {
-        draft = localStorage.getItem(localDraftKey) || '';
-      } catch {
-        draft = '';
-      }
-      const initial = draft || "console.log('Welcome to your SyncPad room!');";
-      if (initial) {
-        ydoc.transact(() => {
-          type.insert(0, initial);
-        });
-      }
-    });
-
-    // Autosave to local draft storage (debounced)
-    const onDocUpdate = () => {
-      persistDraft(type.toString());
-    };
-    ydoc.on('update', onDocUpdate);
-
-    // Cleanup helpers kept on refs
     providerRef.current.__syncpad_cleanup__ = () => {
-      try {
-        provider.awareness.off('change', updateRemoteCursorStyles);
-      } catch {
-        // ignore
-      }
-      try {
-        ydoc.off('update', onDocUpdate);
-      } catch {
-        // ignore
-      }
+      provider.awareness.off('change', updateRemoteCursorStyles);
     };
-  };
-
-  const handleEditorChange = (value) => {
-    // no-op: yjs binding + doc update handler handle persistence
   };
 
   useEffect(() => {
@@ -251,7 +210,6 @@ const CollabEditor = forwardRef(
         theme={theme === 'light' ? 'light' : 'vs-dark'}
         language={language === 'python' ? 'python' : language === 'cpp' ? 'cpp' : 'javascript'}
         onMount={handleEditorDidMount}
-        onChange={handleEditorChange}
         options={{
           wordWrap: 'on',
           minimap: { enabled: false },

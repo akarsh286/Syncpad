@@ -1,11 +1,14 @@
 services:
   - type: web
     name: syncpad-server
-    env: node
+    runtime: node
+    plan: free
     rootDir: Server
-    buildCommand: "npm install"
-    startCommand: "npm start"
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: FRONTEND_URL
-        # Make sure this is your correct Vercel URL
-        value: https://syncpad-agcvk8ayv-akarsh-shuklas-projects-7968ce4f.vercel.app
+        value: https://syncpad-nine.vercel.app

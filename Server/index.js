@@ -7,14 +7,17 @@ const axios = require('axios');
 require('dotenv').config();
 
 const app = express();
-app.use(cors());
+const allowedOrigins = [...new Set(['https://syncpad-nine.vercel.app', 'http://localhost:5173',
+  ...(process.env.FRONTEND_URL || '').split(',').map(value => value.trim()).filter(Boolean)])];
+app.use(cors({ origin: allowedOrigins }));
+app.get('/healthz', (_req, res) => res.set('Cache-Control', 'no-store').json({ status: 'ok', service: 'syncpad', features: ['room-scoped-events'] }));
 app.use(express.json());
 
 const server = http.createServer(app);
 
 let io;
 
-const LANGUAGE_IDS = { javascript: 93, python: 71, cpp: 54 };
+const channel = roomId => 'room:' + roomId;
 const userMapping = {};
 const userColors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FED766', '#2AB7CA'];
 
@@ -48,14 +51,14 @@ async function executeCodeWithPiston({ language, code }) {
     language: lang.language,
     version: lang.version,
     files: [{ content: code ?? '' }],
-  });
+  }, { timeout: 15000 });
 
   return response.data;
 }
 
 function getClientsInRoom(roomId) {
   const clients = [];
-  const room = io.sockets.adapter.rooms.get(roomId);
+  const room = io.sockets.adapter.rooms.get(channel(roomId));
   if (room) {
     for (const clientId of room) {
       if(userMapping[clientId]) clients.push(userMapping[clientId]);
@@ -66,7 +69,7 @@ function getClientsInRoom(roomId) {
 
 app.get("/api/room/:roomId", (req, res) => {
   const { roomId } = req.params;
-  const room = io.sockets.adapter.rooms.get(roomId);
+  const room = io.sockets.adapter.rooms.get(channel(roomId));
   if (room && room.size > 0) res.json({ exists: true });
   else res.json({ exists: false });
 });
@@ -112,7 +115,7 @@ async function start() {
   server.on('upgrade', (request, socket, head) => {
     try {
       const { pathname } = new URL(request.url, `http://${request.headers.host}`);
-      if (!pathname.startsWith('/yjs')) return;
+      if (!pathname.startsWith('/yjs/')) return;
 
       // Normalize URL (y-websocket protocol expects `/<docname>`)
       let normalizedUrl = request.url.replace(/^\/yjs/, '');
@@ -129,8 +132,9 @@ async function start() {
   });
 
   io = new Server(server, {
+    destroyUpgrade: false,
     cors: {
-      origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+      origin: allowedOrigins,
       methods: ['GET', 'POST'],
     },
   });
@@ -141,9 +145,14 @@ async function start() {
     socket.on('join_room', (payload) => {
       // Backwards compatible: payload can be `roomId` string.
       const roomId = typeof payload === 'string' ? payload : payload?.roomId;
-      if (!roomId) return;
-
-      socket.join(roomId);
+      if (typeof roomId !== 'string' || !roomId.length || roomId.length > 128) return;
+      const previous = socket.data.roomId;
+      if (previous && previous !== roomId) {
+        socket.leave(channel(previous));
+        io.to(channel(previous)).emit('room_update', getClientsInRoom(previous));
+      }
+      socket.data.roomId = roomId;
+      socket.join(channel(roomId));
 
       const providedUser = typeof payload === 'object' ? payload.user : null;
       const username =
@@ -162,13 +171,13 @@ async function start() {
       };
 
       const clients = getClientsInRoom(roomId);
-      io.to(roomId).emit('room_update', clients);
+      io.to(channel(roomId)).emit('room_update', clients);
     });
 
     socket.on('update_profile', (payload) => {
       // payload: { roomId, user: { username, color } }
       const roomId = payload?.roomId;
-      if (!roomId) return;
+      if (!roomId || roomId !== socket.data.roomId) return;
 
       const user = userMapping[socket.id];
       if (!user) return;
@@ -185,34 +194,40 @@ async function start() {
       userMapping[socket.id] = { ...user, username: nextUsername, color: nextColor };
 
       const clients = getClientsInRoom(roomId);
-      io.to(roomId).emit('room_update', clients);
+      io.to(channel(roomId)).emit('room_update', clients);
     });
 
     socket.on('code_change', (data) => {
-      socket.to(data.room).emit('receive_code', data.code);
+      if (!data?.room || data.room !== socket.data.roomId) return;
+      socket.to(channel(data.room)).emit('receive_code', data.code);
     });
 
     socket.on('reaction', (data) => {
       // Broadcast reaction to others in the room
-      socket.to(data.room).emit('receive_reaction', data.reaction);
+      if (!data?.room || data.room !== socket.data.roomId) return;
+      socket.to(channel(data.room)).emit('receive_reaction', data.reaction);
     });
 
     socket.on('chat_message', (data) => {
       // Broadcast chat to others in the room
       const user = userMapping[socket.id] || { username: 'Anonymous', color: '#FFF' };
-      socket.to(data.room).emit('receive_chat', { ...data, user });
+      if (!data?.room || data.room !== socket.data.roomId) return;
+      socket.to(channel(data.room)).emit('receive_chat', { ...data, user });
     });
 
     // --- WebRTC Signaling Logic ---
     socket.on('webrtc_offer', (data) => {
+      if (!socket.data.roomId || io.sockets.sockets.get(data?.to)?.data.roomId !== socket.data.roomId) return;
       socket.to(data.to).emit('webrtc_offer', { sdp: data.sdp, from: socket.id });
     });
 
     socket.on('webrtc_answer', (data) => {
+      if (!socket.data.roomId || io.sockets.sockets.get(data?.to)?.data.roomId !== socket.data.roomId) return;
       socket.to(data.to).emit('webrtc_answer', { sdp: data.sdp, from: socket.id });
     });
 
     socket.on('webrtc_ice_candidate', (data) => {
+      if (!socket.data.roomId || io.sockets.sockets.get(data?.to)?.data.roomId !== socket.data.roomId) return;
       socket
         .to(data.to)
         .emit('webrtc_ice_candidate', { candidate: data.candidate, from: socket.id });
@@ -220,15 +235,10 @@ async function start() {
     // --- End of WebRTC Signaling ---
 
     socket.on('disconnecting', () => {
-      const rooms = Array.from(socket.rooms);
-      rooms.forEach((roomId) => {
-        if (roomId !== socket.id) {
-          const clients = getClientsInRoom(roomId).filter(
-            (client) => client && client.id !== socket.id
-          );
-          socket.to(roomId).emit('room_update', clients);
-        }
-      });
+      const roomId = socket.data.roomId;
+      if (!roomId) return;
+      const clients = getClientsInRoom(roomId).filter(client => client.id !== socket.id);
+      socket.to(channel(roomId)).emit('room_update', clients);
     });
 
     socket.on('disconnect', () => {
@@ -239,7 +249,7 @@ async function start() {
 
   const PORT = process.env.PORT || 5000;
   server.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
+    console.log(`SyncPad listening: ${server.address().port}`);
   });
 }
 
