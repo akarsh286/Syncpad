@@ -2,10 +2,11 @@ import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import io from 'socket.io-client';
 import axios from 'axios';
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
-import { FaPlay, FaSyncAlt, FaSave, FaCopy, FaPlus, FaMinus, FaSignInAlt, FaSun, FaMoon, FaMicrophone, FaMicrophoneSlash, FaCommentDots, FaTimes, FaPaperPlane, FaLink, FaUpload } from 'react-icons/fa';
+import { FaPlay, FaSyncAlt, FaSave, FaCopy, FaPlus, FaMinus, FaSun, FaMoon, FaMicrophone, FaMicrophoneSlash, FaCommentDots, FaTimes, FaPaperPlane, FaLink, FaUpload } from 'react-icons/fa';
 import './App.css';
 import { backendUrl } from './backend';
 import Checkpoints from './Checkpoints';
+import Lobby, { Brand } from './Lobby';
 import { nanoid } from 'nanoid';
 
 const CollabEditor = lazy(() => import('./CollabEditor.jsx'));
@@ -18,7 +19,7 @@ const ThemeToggle = ({ theme, setTheme }) => {
   };
 
   return (
-    <button onClick={toggleTheme} className="p-2 rounded-full bg-white/10 hover:bg-white/20 dark:bg-black/20 dark:hover:bg-black/30 transition-colors">
+    <button aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme} className="p-2 rounded-full bg-white/10 hover:bg-white/20 dark:bg-black/20 dark:hover:bg-black/30 transition-colors">
       {theme === 'dark' ? <FaSun className="text-yellow-300" /> : <FaMoon className="text-purple-400" />}
     </button>
   );
@@ -26,133 +27,6 @@ const ThemeToggle = ({ theme, setTheme }) => {
 
 
 // --- Components for different pages ---
-
-const HomePage = ({ theme, setTheme, profile, setProfile }) => {
-  const [roomId, setRoomId] = useState('');
-  const [loaded, setLoaded] = useState(false);
-  const [recentRooms, setRecentRooms] = useState([]);
-
-  useEffect(() => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem('syncpad:recentRooms') || '[]');
-      setRecentRooms(Array.isArray(parsed) ? parsed : []);
-    } catch {
-      setRecentRooms([]);
-    }
-    setLoaded(true);
-  }, []);
-
-  const normalizeRoomId = (value) => {
-    const raw = String(value || '').trim();
-    if (!raw) return '';
-    try {
-      const url = new URL(raw);
-      const match = url.pathname.match(/\/editor\/([^/]+)/);
-      if (match?.[1]) return match[1];
-    } catch {
-      // ignore
-    }
-    return raw;
-  };
-
-  const createNewRoom = (e) => {
-    e.preventDefault();
-    const id = nanoid(16);
-    window.location.href = `/editor/${id}`;
-  };
-  
-  const joinRoom = () => {
-    const normalized = normalizeRoomId(roomId);
-    if (!normalized) {
-      alert('Please enter a Room ID.');
-      return;
-    }
-    window.location.href = `/editor/${normalized}`;
-  };
-
-  return (
-    <div className={`relative flex items-center justify-center h-full w-full overflow-hidden ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-      <div className="absolute top-4 right-4 z-10">
-        <ThemeToggle theme={theme} setTheme={setTheme} />
-      </div>
-
-      <div className={`p-10 rounded-2xl shadow-2xl w-full max-w-lg mx-4 text-center transition-all duration-700 ease-out ${loaded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'} ${theme === 'dark' ? 'bg-black/30 border-white/10' : 'bg-white/80 border-gray-200'} backdrop-blur-xl border`}>
-        <h1 className={`text-8xl font-extrabold mb-4 transition-all duration-700 ease-out delay-100 ${loaded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
-          <span className="bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">
-            SyncPad
-          </span>
-        </h1>
-        <p className={`mb-8 transition-all duration-700 ease-out delay-200 ${loaded ? 'opacity-100' : 'opacity-0'} ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-          Collaborate in real-time. Code with anyone, anywhere.
-        </p>
-
-        <div className={`mb-6 transition-all duration-700 ease-out delay-250 ${loaded ? 'opacity-100' : 'opacity-0'}`}>
-          <label className={`block text-left text-xs font-semibold mb-2 ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>Your display name</label>
-          <input
-            type="text"
-            value={profile.username}
-            onChange={(e) => setProfile((p) => ({ ...p, username: e.target.value }))}
-            onBlur={() => {
-              const next = (profile.username || '').trim().slice(0, 32) || 'Anonymous';
-              if (next !== profile.username) setProfile((p) => ({ ...p, username: next }));
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                e.currentTarget.blur();
-              }
-            }}
-            placeholder="e.g. Akarsh"
-            maxLength={32}
-            className={`w-full p-3 rounded-xl focus:outline-none focus:ring-2 border transition-all ${theme === 'dark' ? 'bg-white/5 text-white placeholder-gray-500 focus:ring-purple-500 border-transparent focus:border-purple-500' : 'bg-white text-slate-900 placeholder-gray-400 focus:ring-purple-500 border-gray-200'}`}
-          />
-        </div>
-
-        <div className={`flex flex-col space-y-5 transition-all duration-700 ease-out delay-300 ${loaded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
-          <button 
-            onClick={createNewRoom} 
-            className="flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-blue-600/30 transition-all transform hover:scale-105"
-          >
-            <FaPlus className="mr-2"/> Create a New Room
-          </button>
-          <div className="flex items-center pt-4">
-            <input
-              type="text"
-              value={roomId}
-              onChange={(e) => setRoomId(e.target.value)}
-              placeholder="Enter Room ID to Join"
-              className={`p-3 rounded-l-xl focus:outline-none focus:ring-2 flex-grow border transition-all ${theme === 'dark' ? 'bg-white/5 text-white placeholder-gray-500 focus:ring-purple-500 border-transparent focus:border-purple-500' : 'bg-white text-slate-900 placeholder-gray-400 focus:ring-purple-500 border-gray-200'}`}
-              onKeyUp={(e) => e.key === 'Enter' && joinRoom()}
-            />
-            <button 
-              onClick={joinRoom} 
-              className="flex items-center justify-center bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-r-xl transition-colors"
-            >
-              <FaSignInAlt className="mr-2"/> Join
-            </button>
-          </div>
-        </div>
-
-        {recentRooms.length > 0 && (
-          <div className={`mt-8 text-left transition-all duration-700 ease-out delay-400 ${loaded ? 'opacity-100' : 'opacity-0'}`}>
-            <p className={`text-xs font-semibold mb-2 ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>Recent rooms</p>
-            <div className="flex flex-wrap gap-2">
-              {recentRooms.slice(0, 6).map((id) => (
-                <button
-                  key={id}
-                  onClick={() => (window.location.href = `/editor/${id}`)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-mono border transition-colors ${theme === 'dark' ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-white border-gray-200 hover:bg-gray-50'}`}
-                >
-                  {id}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
 
 const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
   const editorRef = useRef(null);
@@ -549,7 +423,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
   const myInitial = (profile.username || 'You').trim().charAt(0).toUpperCase() || 'Y';
 
   const isLive = socketStatus === 'connected' && yjsStatus === 'connected';
-  const liveLabel = isLive ? 'Live' : socketStatus !== 'connected' ? 'Offline' : yjsStatus !== 'connected' ? 'Syncing' : 'Connecting';
+  const liveLabel = isLive ? 'Live' : socketStatus === 'disconnected' ? 'Offline' : socketStatus === 'connecting' ? 'Connecting' : 'Syncing';
   const liveDotClass = isLive
     ? 'bg-emerald-400'
     : socketStatus !== 'connected'
@@ -565,7 +439,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
   
 
   return (
-    <div className={`fixed inset-0 flex flex-col font-sans overflow-hidden ${theme === 'light' ? 'text-slate-900' : 'text-gray-100'}`}>
+    <div className={`sp-work fixed inset-0 flex flex-col font-sans overflow-hidden ${theme === 'light' ? 'text-slate-900' : 'text-gray-100'}`}>
       <input
         ref={fileInputRef}
         type="file"
@@ -576,8 +450,8 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
 
       <header className={`flex items-center justify-between p-3 shadow-lg border-b z-20 flex-shrink-0 ${theme === 'dark' ? 'bg-black/30 backdrop-blur-lg border-white/10' : 'bg-white/70 backdrop-blur-lg border-gray-200'}`}>
         <div className="flex items-center gap-3 min-w-0">
-          <h1 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">SyncPad</h1>
-          <div className={`hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg border text-xs ${theme === 'dark' ? 'bg-white/5 border-white/10 text-gray-300' : 'bg-gray-100 border-gray-200 text-gray-700'}`}>
+          <Brand/>
+          <div className={`sp-status flex items-center gap-2 px-2 py-1 rounded-lg border text-xs ${theme === 'dark' ? 'bg-white/5 border-white/10 text-gray-300' : 'bg-gray-100 border-gray-200 text-gray-700'}`}>
             <span className={`w-2 h-2 rounded-full ${liveDotClass}`} />
             <span className="font-semibold">{liveLabel}</span>
             <span className={theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}>• {clients.length}</span>
@@ -642,7 +516,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
             />
           </div>
 
-          <ThemeToggle theme={theme} setTheme={setTheme} />
+          <button className="md:hidden" onClick={handleCopyInviteLink} title="Copy invite link"><FaLink/></button><ThemeToggle theme={theme} setTheme={setTheme} />
 
           {/* Voice Chat Controls */}
           <div className="flex items-center space-x-2">
@@ -671,7 +545,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
 
           <button
             onClick={() => setChatOpen(!chatOpen)}
-            title="Toggle Chat"
+            aria-expanded={chatOpen} title="Toggle Chat"
             className={`relative flex items-center justify-center p-2 rounded-full transition-colors ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20' : 'bg-gray-100 hover:bg-gray-200'}`}
           >
             <FaCommentDots className={chatOpen ? 'text-blue-500' : ''} />
@@ -684,7 +558,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
         </div>
       </header>
       
-      <div className={`flex items-center justify-between p-2 border-b z-10 flex-shrink-0 ${theme === 'dark' ? 'bg-black/20 backdrop-blur-lg border-white/10' : 'bg-white/50 backdrop-blur-lg border-gray-200'}`}>
+      <div className={`sp-tools flex items-center justify-between p-2 border-b z-10 flex-shrink-0 ${theme === 'dark' ? 'bg-black/20 backdrop-blur-lg border-white/10' : 'bg-white/50 backdrop-blur-lg border-gray-200'}`}>
         <div className="flex items-center gap-3 min-w-0">
           <label htmlFor="language-select" className={`text-sm ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>Language:</label>
           <select id="language-select" value={language} onChange={(e) => setLanguage(e.target.value)} className={`border rounded-md px-2 py-1 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-gray-200 border-gray-300'}`}>
@@ -756,7 +630,8 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
       <div className={`flex flex-1 relative min-h-0 ${theme === 'dark' ? 'bg-black/30' : ''}`}>
         
         {/* Editor & Output (Main Area) */}
-        <div className="flex-1 min-w-0 min-h-0 p-4">
+        <div className="sp-canvas flex flex-col flex-1 min-w-0 min-h-0 p-4">
+          <div className="sp-filebar"><span>⌘</span> {language === "python" ? "main.py" : language === "cpp" ? "main.cpp" : "main.js"} <small>Shared editor</small></div>
           <PanelGroup
             direction="vertical"
             className={`h-full w-full rounded-lg overflow-hidden shadow-2xl border ${theme === 'dark' ? 'border-white/10' : 'border-gray-300'}`}
@@ -813,7 +688,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
           <div className={`w-80 h-full flex flex-col border-l shadow-2xl absolute right-0 top-0 bottom-0 ${theme === 'dark' ? 'bg-gray-900 border-white/10' : 'bg-white border-gray-300'} z-30`}>
             <div className="flex items-center justify-between p-3 border-b border-inherit bg-black/10">
               <h3 className="font-bold flex items-center"><FaCommentDots className="mr-2"/> Live Chat</h3>
-              <button onClick={() => setChatOpen(false)} className="hover:text-red-500"><FaTimes /></button>
+              <button aria-label="Close chat" onClick={() => setChatOpen(false)} className="hover:text-red-500"><FaTimes /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {chatMessages.length === 0 ? (
@@ -841,7 +716,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
                 placeholder="Type a message..."
                 className={`flex-1 rounded-l-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 ${theme === 'dark' ? 'bg-gray-800 text-white placeholder-gray-400 border border-gray-700' : 'bg-gray-100 text-slate-800 border border-gray-300'}`}
               />
-              <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-4 rounded-r-lg"><FaPaperPlane /></button>
+              <button aria-label="Send message" type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-4 rounded-r-lg"><FaPaperPlane /></button>
             </form>
           </div>
         )}
@@ -921,7 +796,7 @@ function App() {
     return <EditorPage roomId={roomId} theme={theme} setTheme={setTheme} profile={profile} setProfile={setProfile} />;
   }
 
-  return <HomePage theme={theme} setTheme={setTheme} profile={profile} setProfile={setProfile} />;
+  return <Lobby themeControl={<ThemeToggle theme={theme} setTheme={setTheme}/>} profile={profile} setProfile={setProfile} />;
 }
 
 export default App;
