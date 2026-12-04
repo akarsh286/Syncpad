@@ -25,35 +25,38 @@ function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function buildPistonOutput(pistonResponse) {
-  if (!pistonResponse || typeof pistonResponse !== 'object') return '';
-  const compileOutput = pistonResponse.compile?.output;
-  const runOutput = pistonResponse.run?.output;
-  return [compileOutput, runOutput].filter(Boolean).join('\n');
-}
+const compilers = new Map([
+  ['python', 'cpython-3.12.16'],
+  ['javascript', 'nodejs-20.17.0'],
+  ['cpp', 'gcc-13.2.0'],
+]);
 
-async function executeCodeWithPiston({ language, code }) {
-  // Piston API mappings
-  const languageMap = {
-    javascript: { language: 'js', version: '18.15.0' },
-    python: { language: 'python', version: '3.10.0' },
-    cpp: { language: 'cpp', version: '10.2.0' },
-  };
-
-  const lang = languageMap[language];
-  if (!lang) {
-    const error = new Error('Unsupported language');
-    error.statusCode = 400;
-    throw error;
+async function runCode(req, res) {
+  const { language, code } = req.body || {};
+  const compiler = compilers.get(language);
+  const legacy = req.path === '/api/execute';
+  function fail(status, output) {
+    return res.status(status).json(legacy ? { run: { output } } : { output });
   }
-
-  const response = await axios.post('https://emkc.org/api/v2/piston/execute', {
-    language: lang.language,
-    version: lang.version,
-    files: [{ content: code ?? '' }],
-  }, { timeout: 15000 });
-
-  return response.data;
+  if (!compiler) return fail(400, 'Choose Python, JavaScript or C++.');
+  if (typeof code !== 'string' || !code.trim()) return fail(400, 'Enter some code before running it.');
+  try {
+    const { data } = await axios.post('https://wandbox.org/api/compile.json',
+      { compiler, code, save: false }, { adapter: 'fetch', timeout: 30000, maxContentLength: 2 * 1024 * 1024 });
+    if (data?.status == null && !data?.signal) return fail(502, 'The runner returned an incomplete result. Try again.');
+    const compile = data.compiler_message || '';
+    const program = data.program_message || '';
+    const status = data.signal ? null : Number(data.status);
+    const reason = data.signal ? 'Program stopped: ' + data.signal : status !== 0 ? 'Exit code ' + status : '';
+    const output = [compile, program, reason].filter(Boolean).join('\n');
+    const result = { language, run: { output: [program, reason].filter(Boolean).join('\n'), stdout: data.program_output || '', stderr: data.program_error || '', code: status, signal: data.signal || null } };
+    if (compile) result.compile = { output: compile };
+    res.json(legacy ? result : { output, raw: result });
+  } catch (error) {
+    if (error.code === 'ECONNABORTED') return fail(504, 'The runner timed out. Try a shorter program or run it again.');
+    if (error.response?.status === 429) return fail(429, 'The runner is busy. Please try again shortly.');
+    return fail(502, 'The code runner is unavailable. Please try again shortly.');
+  }
 }
 
 function getClientsInRoom(roomId) {
@@ -74,29 +77,7 @@ app.get("/api/room/:roomId", (req, res) => {
   else res.json({ exists: false });
 });
 
-app.post("/api/execute", async (req, res) => {
-  try {
-    const { language, code } = req.body || {};
-    const pistonData = await executeCodeWithPiston({ language, code });
-    res.json(pistonData);
-  } catch (error) {
-    const status = error.statusCode || 500;
-    res.status(status).json({ run: { output: "Error running code: " + error.message } });
-  }
-});
-
-// Backwards-compatible endpoint used by the current frontend.
-// Returns a stable `{ output }` shape.
-app.post('/api/run', async (req, res) => {
-  try {
-    const { language, code } = req.body || {};
-    const pistonData = await executeCodeWithPiston({ language, code });
-    res.json({ output: buildPistonOutput(pistonData), raw: pistonData });
-  } catch (error) {
-    const status = error.statusCode || 500;
-    res.status(status).json({ output: "Error running code: " + error.message });
-  }
-});
+app.post(['/api/execute', '/api/run'], runCode);
 
 async function start() {
   // Use dynamic import so Node loads the ESM entrypoints (the CJS build currently

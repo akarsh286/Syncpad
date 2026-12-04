@@ -331,12 +331,13 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
   };
   
   const handleRun = async () => {
+    if (isLoading) return;
     setIsLoading(true);
     setOutput("Running code...");
     try {
       const API_URL = backendUrl;
       const response = await axios.post(`${API_URL}/api/run`, { language, code: getCurrentCode() });
-      setOutput(response.data?.output ?? '');
+      setOutput(response.data?.output || 'Finished with no output.');
     } catch (error) {
       setOutput(error.response?.data?.output || error.message || "Failed to run code.");
     } finally {
@@ -623,7 +624,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
           <button onClick={handleSave} className={`flex items-center font-semibold py-1.5 px-4 rounded-md shadow-md transition-all duration-200 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-gray-200 hover:bg-gray-300 text-slate-800'}`}>
             <FaSave className="mr-2" /> Save
           </button>
-          <button onClick={handleRun} disabled={isLoading} className="flex items-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-1.5 px-4 rounded-md shadow-lg shadow-blue-600/30 transform hover:scale-105 transition-all duration-200 disabled:bg-gray-600 disabled:shadow-none disabled:cursor-not-allowed">
+          <button title="Run code using Wandbox" onClick={handleRun} disabled={isLoading} className="flex items-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-1.5 px-4 rounded-md shadow-lg shadow-blue-600/30 transform hover:scale-105 transition-all duration-200 disabled:bg-gray-600 disabled:shadow-none disabled:cursor-not-allowed">
             {isLoading ? (<FaSyncAlt className="animate-spin mr-2" />) : (<FaPlay className="mr-2" />)}
             {isLoading ? "Running..." : "Run"}
           </button>
@@ -680,7 +681,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
                     Clear
                   </button>
                 </div>
-                <pre className={theme === 'dark' ? 'text-gray-200' : 'text-slate-800'}>{output}</pre>
+                <pre className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${theme === 'dark' ? 'text-gray-200' : 'text-slate-800'}`}>{output}</pre>
               </div>
             </Panel>
           </PanelGroup>

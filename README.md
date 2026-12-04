@@ -46,4 +46,4 @@ npm run build --prefix Frontend
 
 The integration test starts its own server on a temporary port. Independent clients disconnect, edit, reconnect and compare their documents over real WebSockets. It also exercises room chat and the health endpoint. Render uses the build and startup settings in `render.yaml`. A healthy release returns JSON from `/healthz`.
 
-The code runner depends on access to an external Piston service. Editing, checkpoints and synchronization run independently of that service.
+The code runner depends on access to an external Wandbox service. Editing, checkpoints and synchronization run independently of that service.
