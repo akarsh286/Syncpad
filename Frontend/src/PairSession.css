@@ -1,0 +1,119 @@
+.pair-entry,
+.pair-dialog header,
+.pair-dialog header > div,
+.pair-dialog h3,
+.pair-timer,
+.pair-dialog li,
+.pair-dialog li label,
+.pair-dialog form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pair-entry {
+  margin-left: auto;
+  color: var(--tone);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: 600 12px system-ui;
+}
+.pair-entry:disabled {
+  opacity: 0.55;
+}
+.pair-entry b,
+.pair-timer output {
+  font-variant-numeric: tabular-nums;
+}
+.pair-dialog {
+  margin: auto;
+  width: min(470px, 94vw);
+  max-height: 86dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 15px/1.5 system-ui;
+  text-align: left;
+}
+.pair-dialog::backdrop {
+  background: #08120bd1;
+}
+.pair-dialog header {
+  justify-content: space-between;
+  padding-bottom: 12px;
+}
+.pair-dialog h2 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.pair-dialog section {
+  border-top: 1px solid var(--line);
+  padding: 14px 0 4px;
+  margin-top: 8px;
+}
+.pair-dialog h3,
+.pair-dialog section > label {
+  display: flex;
+  font-weight: 650;
+  margin-bottom: 9px;
+}
+.pair-dialog select,
+.pair-dialog form input,
+.pair-dialog button {
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.pair-dialog select#challenge {
+  width: 100%;
+}
+.pair-prompt {
+  margin: 10px 0;
+  color: var(--mute);
+}
+.pair-prompt pre {
+  color: var(--tone);
+  padding: 7px 0;
+  font-size: 13px;
+}
+.pair-timer {
+  flex-wrap: wrap;
+}
+.pair-timer output {
+  font: 650 26px monospace;
+  margin-right: auto;
+}
+.pair-dialog li {
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.pair-dialog li label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pair-dialog li input:checked + span {
+  text-decoration: line-through;
+  color: var(--mute);
+}
+.pair-dialog form {
+  margin-top: 10px;
+}
+.pair-dialog form input {
+  flex: 1;
+  min-width: 0;
+}
+.pair-dialog small {
+  margin-left: auto;
+  color: var(--mute);
+}
+.pair-dialog button:disabled {
+  opacity: 0.5;
+}
+.pair-dialog input[type="checkbox"] {
+  accent-color: #67ad53;
+}

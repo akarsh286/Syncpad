@@ -203,8 +203,8 @@ export default function Lobby({ profile, setProfile, themeControl }) {
             ],
             [
               FiLayers,
-              "Room checkpoints",
-              "Preview and restore a saved version.",
+              "Pair practice",
+              "Pick a challenge and start a shared timer.",
             ],
           ].map(([Icon, title, detail]) => (
             <div key={title}>

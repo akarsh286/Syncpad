@@ -5,6 +5,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { FaPlay, FaSyncAlt, FaSave, FaCopy, FaPlus, FaMinus, FaSun, FaMoon, FaMicrophone, FaMicrophoneSlash, FaCommentDots, FaTimes, FaPaperPlane, FaLink, FaUpload } from 'react-icons/fa';
 import './App.css';
 import { backendUrl } from './backend';
+import PairSession from './PairSession';
 import Checkpoints from './Checkpoints';
 import Lobby, { Brand } from './Lobby';
 import { nanoid } from 'nanoid';
@@ -32,6 +33,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
   const editorRef = useRef(null);
   const fileInputRef = useRef(null);
 
+  const [sharedDoc, setSharedDoc] = useState(null);
   const [socket, setSocket] = useState(null);
   const [socketId, setSocketId] = useState('');
   const [socketStatus, setSocketStatus] = useState('connecting');
@@ -631,7 +633,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
         
         {/* Editor & Output (Main Area) */}
         <div className="sp-canvas flex flex-col flex-1 min-w-0 min-h-0 p-4">
-          <div className="sp-filebar"><span>⌘</span> {language === "python" ? "main.py" : language === "cpp" ? "main.cpp" : "main.js"} <small>Shared editor</small></div>
+          <div className="sp-filebar"><span>⌘</span> {language === "python" ? "main.py" : language === "cpp" ? "main.cpp" : "main.js"} <PairSession doc={sharedDoc}/></div>
           <PanelGroup
             direction="vertical"
             className={`h-full w-full rounded-lg overflow-hidden shadow-2xl border ${theme === 'dark' ? 'border-white/10' : 'border-gray-300'}`}
@@ -646,6 +648,7 @@ const EditorPage = ({ roomId, theme, setTheme, profile, setProfile }) => {
                   }
                 >
                   <CollabEditor
+                    onDocument={setSharedDoc}
                     ref={editorRef}
                     roomId={roomId}
                     currentUser={{ id: socketId || 'local', name: (profile.username || 'Anonymous'), color: profile.color }}

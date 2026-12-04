@@ -60,6 +60,7 @@ const CollabEditor = forwardRef(
       theme = 'dark',
       editorOptions = {},
       onStatus,
+      onDocument,
     },
     ref
   ) => {
@@ -136,6 +137,7 @@ const CollabEditor = forwardRef(
     // Fresh Y.Doc per mount/room
     const ydoc = new Y.Doc();
     docRef.current = ydoc;
+    onDocument(ydoc);
     if (typeof indexedDB !== 'undefined') {
       new IndexeddbPersistence('syncpad:ydoc:' + roomId, ydoc);
     }
